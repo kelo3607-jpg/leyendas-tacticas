@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.1.0",
-  "versionCode": 2,
-  "downloadUrl": "https://github.com/kelo3607-jpg/leyendas-tacticas/releases/latest",
-  "notes": "Versión 1.1.0: aviso de actualización dentro del juego, sin tarjeta de arena en el menú, música en la pantalla de carga y el menú, pantalla de carga de 3 segundos."
+  "latestVersion": "1.3.1",
+  "versionCode": 5,
+  "downloadUrl": "https://github.com/kelo3607-jpg/leyendas-tacticas/releases/download/v1.3.1/leyendas_tacticas_v1.3.1.apk",
+  "notes": "Versión 1.3.1: amigos en línea con código y QR, y las pestañas Tienda, Arenas, Rangos, Amigos y Mazos arregladas para verse bien en horizontal."
 }
