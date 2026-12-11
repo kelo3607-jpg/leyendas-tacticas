@@ -1,0 +1,6 @@
+{
+  "latestVersion": "1.0.0",
+  "versionCode": 1,
+  "downloadUrl": "https://github.com/kelo3607-jpg/leyendas-tacticas/releases",
+  "notes": "Primera versión del port 3D (Godot): el juego completo en vertical — las 32 cartas, mazo editable, copas y las 12 arenas, cofres, niveles de carta, amigos y partidas en línea. Se instala al lado de la versión de siempre, sin tocar tu progreso."
+}
