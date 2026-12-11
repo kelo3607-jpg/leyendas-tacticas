@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.4.1",
-  "versionCode": 7,
-  "downloadUrl": "https://github.com/kelo3607-jpg/leyendas-tacticas/releases/download/v1.4.1/leyendas_tacticas_v1.4.1.apk",
-  "notes": "Versión 1.4.1: corrige los emotes en batalla (ahora sí se pueden pulsar y se ve la burbuja animada)."
+  "latestVersion": "1.4.2",
+  "versionCode": 8,
+  "downloadUrl": "https://github.com/kelo3607-jpg/leyendas-tacticas/releases/download/v1.4.2/leyendas_tacticas_v1.4.2.apk",
+  "notes": "Versión 1.4.2: la pestaña Amigos ahora sí baja hasta el final sin encimarse."
 }
