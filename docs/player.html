@@ -67,6 +67,22 @@
     // Por defecto el video arranca solo; con auto=0 se espera el toque del usuario.
     var autoplay = params.get('auto') === '0' ? 0 : 1;
 
+    // ===== CAJA NEGRA (player.html v3, app v4.8) =====
+    // Cada evento del reproductor se reporta a la app por
+    // PulsoBridge.onDebugEvent(texto) y la app lo muestra como texto en
+    // su «Registro del reproductor». Todo va en try/catch: sin puente
+    // (p. ej. abierta en Chrome) los avisos solo van a la consola.
+    function dbg(texto) {
+      try { console.log('[Pulso] ' + texto); } catch (e) {}
+      if (window.PulsoBridge && PulsoBridge.onDebugEvent) {
+        try { PulsoBridge.onDebugEvent(texto); } catch (e) {}
+      }
+    }
+    window.onerror = function (mensaje, fuente, linea) {
+      dbg('ERROR JS: ' + mensaje + ' (línea ' + linea + ')');
+      return false;
+    };
+
     // Puente hacia la app Android (WebEmbedPlayer.kt): la app mantiene su
     // «Cargando video…» hasta onPlayerReady y muestra el código si
     // onPlayerError llega. Sin puente (navegador normal) no pasa nada.
@@ -92,6 +108,15 @@
       }
     }
 
+    dbg('página cargada' +
+      (videoId ? ' (video ' + videoId + ')' :
+       liveChannelId ? ' (en vivo, canal ' + liveChannelId + ')' : ''));
+
+    var NOMBRE_ESTADO = {
+      '-1': 'sin iniciar', '0': 'fin', '1': 'reproduciendo',
+      '2': 'pausa', '3': 'cargando (búfer)', '5': 'en cola'
+    };
+
     if (videoId) {
       // 1) Miniatura inmediata como fondo de la capa de carga.
       var cargando = document.getElementById('cargando');
@@ -102,12 +127,64 @@
       // 2) Reproductor con la API IFrame oficial de YouTube: avisa cuando
       //    está listo (onReady) y reporta el código exacto si YouTube
       //    rechaza el video (onError: 2, 5, 100, 101, 150…).
+      var apiLista = false;
+      var reproductor = null;
+      var sondeo = null;
+      var sondeoTicks = 0;
+
+      function detenerSondeo() {
+        if (sondeo !== null) {
+          clearInterval(sondeo);
+          sondeo = null;
+        }
+      }
+      // Sondeo clave: cada 2 s durante los primeros 40 s se lee el estado
+      // y el reloj del reproductor. Si el estado es 1 (reproduciendo)
+      // pero el tiempo no avanza, la decodificación está muerta; si el
+      // tiempo avanza pero se ve negro, es la capa de pintado.
+      function iniciarSondeo() {
+        detenerSondeo();
+        sondeoTicks = 0;
+        sondeo = setInterval(function () {
+          sondeoTicks++;
+          if (!reproductor) {
+            dbg('sondeo: aún sin reproductor');
+          } else {
+            try {
+              var estado = reproductor.getPlayerState();
+              var tiempo = reproductor.getCurrentTime();
+              dbg('sondeo: estado=' + estado +
+                ' tiempo=' +
+                (typeof tiempo === 'number' ? tiempo.toFixed(1) : '?') + 's');
+            } catch (e) {
+              dbg('sondeo: no se pudo leer el reproductor (' + e.message + ')');
+            }
+          }
+          if (sondeoTicks >= 20) {
+            detenerSondeo();
+            dbg('sondeo terminado (40 s)');
+          }
+        }, 2000);
+      }
+
+      // Vigilante de la API: si en 10 s no llegó onYouTubeIframeAPIReady,
+      // la API no cargó (red o bloqueo) y el reproductor nunca nacerá.
+      var vigilanteApi = setTimeout(function () {
+        if (!apiLista) dbg('API NO cargó en 10 s');
+      }, 10000);
+
       var tag = document.createElement('script');
       tag.src = 'https://www.youtube.com/iframe_api';
+      tag.onerror = function () {
+        dbg('error de red al cargar el script de la API de YouTube');
+      };
       document.head.appendChild(tag);
 
       window.onYouTubeIframeAPIReady = function () {
-        new YT.Player('player-holder', {
+        apiLista = true;
+        clearTimeout(vigilanteApi);
+        dbg('API de YouTube cargada');
+        reproductor = new YT.Player('player-holder', {
           width: '100%',
           height: '100%',
           videoId: videoId,
@@ -118,16 +195,25 @@
           },
           events: {
             onReady: function (event) {
+              dbg('onReady: reproductor listo');
               avisarListo();
               if (autoplay) {
                 try { event.target.playVideo(); } catch (e) {}
               }
             },
+            onStateChange: function (event) {
+              var codigo = event.data;
+              dbg('onStateChange: ' + codigo +
+                ' (' + (NOMBRE_ESTADO[String(codigo)] || 'desconocido') + ')');
+            },
             onError: function (event) {
+              dbg('onError: código ' + event.data);
+              detenerSondeo();
               avisarError(event.data);
             }
           }
         });
+        iniciarSondeo();
       };
     } else if (liveChannelId) {
       // En vivo: la API IFrame no cubre «live_stream?channel=…» de forma
@@ -135,6 +221,11 @@
       // Su evento load sirve como señal de «listo» para la app (el
       // documento del embed ya cargó); un rechazo de YouTube se mostraría
       // dentro del propio marco, como antes.
+      dbg('modo en vivo: creando iframe');
+      var vivoCargado = false;
+      var vigilanteVivo = setTimeout(function () {
+        if (!vivoCargado) dbg('iframe en vivo SIN evento load en 15 s');
+      }, 15000);
       var iframe = document.createElement('iframe');
       iframe.src = 'https://www.youtube.com/embed/live_stream?channel=' +
         encodeURIComponent(liveChannelId) +
@@ -142,7 +233,12 @@
       iframe.setAttribute('allow',
         'autoplay; encrypted-media; picture-in-picture; fullscreen');
       iframe.setAttribute('allowfullscreen', '');
-      iframe.addEventListener('load', avisarListo);
+      iframe.addEventListener('load', function () {
+        vivoCargado = true;
+        clearTimeout(vigilanteVivo);
+        dbg('iframe en vivo cargado');
+        avisarListo();
+      });
       document.getElementById('player-holder').appendChild(iframe);
     }
   })();
