@@ -5,33 +5,145 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reproductor de video — Pulso Venezuela</title>
 <style>
-  html, body { height: 100%; margin: 0; background: #000; }
-  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  html, body { height: 100%; margin: 0; background: #000; overflow: hidden; }
+  #player-holder { position: absolute; inset: 0; }
+  #player-holder iframe {
+    display: block; width: 100% !important; height: 100% !important; border: 0;
+  }
+  /* Capa de carga: miniatura del video de fondo + indicador encima.
+     Nunca un vacío negro mientras el reproductor arranca. */
+  #cargando {
+    position: absolute; inset: 0; z-index: 10;
+    background: #000 center center / cover no-repeat;
+    color: #fff; font-family: sans-serif; text-align: center;
+  }
+  #cargando .oscuro { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+  #cargando .contenido {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 16px;
+  }
+  .rueda {
+    width: 42px; height: 42px; margin: 0 auto 14px;
+    border: 4px solid rgba(255,255,255,.25); border-top-color: #fff;
+    border-radius: 50%; animation: girar 0.9s linear infinite;
+  }
+  @keyframes girar { to { transform: rotate(360deg); } }
+  /* Aviso de error DENTRO de la página, con el código exacto de YouTube. */
+  #fallo {
+    position: absolute; inset: 0; z-index: 20; display: none;
+    background: #000; color: #fff; font-family: sans-serif;
+    text-align: center; padding: 20px;
+  }
+  #fallo .contenido {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 16px;
+  }
 </style>
 </head>
 <body>
+<div id="player-holder"></div>
+
+<div id="cargando">
+  <div class="oscuro"></div>
+  <div class="contenido">
+    <div class="rueda"></div>
+    <div>Cargando video…</div>
+  </div>
+</div>
+
+<div id="fallo">
+  <div class="contenido">
+    <p id="fallo-texto">YouTube no permitió el video dentro de la app.</p>
+  </div>
+</div>
+
 <script>
   (function () {
     var params = new URLSearchParams(window.location.search);
     var videoId = params.get('v');
     var liveChannelId = params.get('live');
     // Por defecto el video arranca solo; con auto=0 se espera el toque del usuario.
-    var autoplay = params.get('auto') === '0' ? '0' : '1';
-    var src = null;
-    if (liveChannelId) {
-      src = 'https://www.youtube.com/embed/live_stream?channel=' +
+    var autoplay = params.get('auto') === '0' ? 0 : 1;
+
+    // Puente hacia la app Android (WebEmbedPlayer.kt): la app mantiene su
+    // «Cargando video…» hasta onPlayerReady y muestra el código si
+    // onPlayerError llega. Sin puente (navegador normal) no pasa nada.
+    function avisarListo() {
+      var capa = document.getElementById('cargando');
+      if (capa) capa.style.display = 'none';
+      if (window.PulsoBridge && PulsoBridge.onPlayerReady) {
+        try { PulsoBridge.onPlayerReady(); } catch (e) {}
+      }
+    }
+    function avisarError(codigo) {
+      var capa = document.getElementById('cargando');
+      if (capa) capa.style.display = 'none';
+      var texto = document.getElementById('fallo-texto');
+      if (texto) {
+        texto.textContent =
+          'YouTube no permitió el video dentro de la app. Código: ' + codigo;
+      }
+      var fallo = document.getElementById('fallo');
+      if (fallo) fallo.style.display = 'block';
+      if (window.PulsoBridge && PulsoBridge.onPlayerError) {
+        try { PulsoBridge.onPlayerError(parseInt(codigo, 10) || 0); } catch (e) {}
+      }
+    }
+
+    if (videoId) {
+      // 1) Miniatura inmediata como fondo de la capa de carga.
+      var cargando = document.getElementById('cargando');
+      cargando.style.backgroundImage =
+        'url("https://i.ytimg.com/vi/' + encodeURIComponent(videoId) +
+        '/hqdefault.jpg")';
+
+      // 2) Reproductor con la API IFrame oficial de YouTube: avisa cuando
+      //    está listo (onReady) y reporta el código exacto si YouTube
+      //    rechaza el video (onError: 2, 5, 100, 101, 150…).
+      var tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(tag);
+
+      window.onYouTubeIframeAPIReady = function () {
+        new YT.Player('player-holder', {
+          width: '100%',
+          height: '100%',
+          videoId: videoId,
+          playerVars: {
+            autoplay: autoplay,
+            playsinline: 1,
+            rel: 0
+          },
+          events: {
+            onReady: function (event) {
+              avisarListo();
+              if (autoplay) {
+                try { event.target.playVideo(); } catch (e) {}
+              }
+            },
+            onError: function (event) {
+              avisarError(event.data);
+            }
+          }
+        });
+      };
+    } else if (liveChannelId) {
+      // En vivo: la API IFrame no cubre «live_stream?channel=…» de forma
+      // limpia, así que se mantiene el iframe directo como hasta ahora.
+      // Su evento load sirve como señal de «listo» para la app (el
+      // documento del embed ya cargó); un rechazo de YouTube se mostraría
+      // dentro del propio marco, como antes.
+      var iframe = document.createElement('iframe');
+      iframe.src = 'https://www.youtube.com/embed/live_stream?channel=' +
         encodeURIComponent(liveChannelId) +
         '&autoplay=' + autoplay + '&playsinline=1&rel=0';
-    } else if (videoId) {
-      src = 'https://www.youtube.com/embed/' + encodeURIComponent(videoId) +
-        '?autoplay=' + autoplay + '&playsinline=1&rel=0';
-    }
-    if (src) {
-      var iframe = document.createElement('iframe');
-      iframe.src = src;
-      iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+      iframe.setAttribute('allow',
+        'autoplay; encrypted-media; picture-in-picture; fullscreen');
       iframe.setAttribute('allowfullscreen', '');
-      document.body.appendChild(iframe);
+      iframe.addEventListener('load', avisarListo);
+      document.getElementById('player-holder').appendChild(iframe);
     }
   })();
 </script>
