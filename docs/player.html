@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reproductor de video — Pulso Venezuela</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #000; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<script>
+  (function () {
+    var params = new URLSearchParams(window.location.search);
+    var videoId = params.get('v');
+    var liveChannelId = params.get('live');
+    // Por defecto el video arranca solo; con auto=0 se espera el toque del usuario.
+    var autoplay = params.get('auto') === '0' ? '0' : '1';
+    var src = null;
+    if (liveChannelId) {
+      src = 'https://www.youtube.com/embed/live_stream?channel=' +
+        encodeURIComponent(liveChannelId) +
+        '&autoplay=' + autoplay + '&playsinline=1&rel=0';
+    } else if (videoId) {
+      src = 'https://www.youtube.com/embed/' + encodeURIComponent(videoId) +
+        '?autoplay=' + autoplay + '&playsinline=1&rel=0';
+    }
+    if (src) {
+      var iframe = document.createElement('iframe');
+      iframe.src = src;
+      iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+      iframe.setAttribute('allowfullscreen', '');
+      document.body.appendChild(iframe);
+    }
+  })();
+</script>
+</body>
+</html>
